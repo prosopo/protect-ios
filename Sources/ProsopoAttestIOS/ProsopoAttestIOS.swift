@@ -27,7 +27,7 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
 
     /// Version of this SDK build. Bumped per shipped zip; surfaced in the
     /// configure log line so a customer's logs identify which build is running.
-    public static let sdkVersion = "0.1.9"
+    public static let sdkVersion = "0.2.0"
 
     // MARK: - Internal state
 
@@ -69,6 +69,10 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
     /// both transports present one session. See ``WebviewSessionJar``.
     let webviewSession = WebviewSessionJar()
 
+    private(set) var blockHandling: ProsopoBlockHandling = .manual
+    private(set) var blockPageQuietPeriod: TimeInterval = 0
+    let blockPageGate = BlockPageGate()
+
     private init() {}
 
     // MARK: - Public API
@@ -88,11 +92,23 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
     ///   SDK then learns the real set from the server and from deferred
     ///   requests, so the list does not have to be right and does not tie the
     ///   routing to app releases. See ``ProtectedRoutes``.
+    /// - Parameter blockHandling: what the SDK does when Protect blocks a
+    ///   request. `.manual`, the default, leaves it to the app; `.showPage`
+    ///   opens the site's block page. See ``ProsopoBlockHandling``.
+    /// - Parameter blockPageQuietPeriod: with `.showPage`, how many seconds
+    ///   after the block page is closed before another block opens it. `0`, the
+    ///   default, opens it on the next block, so a blocked person always sees
+    ///   why the app stopped working. Set it when the app polls in the
+    ///   background and people should be able to dismiss the page for a while.
+    ///   A block that sends `Retry-After` (a rate limit) stays quiet until it
+    ///   lifts instead, and ``showBlockedPage(_:)`` ignores it.
     public static func configure(
         siteKey: String,
         serverURL: String,
         protectedDomains: [String] = [],
-        protectedRoutes: [String]? = nil
+        protectedRoutes: [String]? = nil,
+        blockHandling: ProsopoBlockHandling = .manual,
+        blockPageQuietPeriod: TimeInterval = 0
     ) {
         guard let url = URL(string: serverURL) else {
             ProsopoLogger.error("Invalid server URL: \(serverURL)")
@@ -106,6 +122,8 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
         instance.serverURL = url
         instance.protectedDomains = protectedDomains
         instance.protectedRoutes = protectedRoutes.map { ProtectedRoutes(seed: $0) }
+        instance.blockHandling = blockHandling
+        instance.blockPageQuietPeriod = max(0, blockPageQuietPeriod)
         instance.isConfigured = true
 
         let client = NetworkClient(serverURL: url, siteKey: siteKey)
@@ -436,6 +454,41 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
         }
         #endif
         return webviewSession.cookie(for: url)
+    }
+
+    /// Opens the block page for `block` when the app chose `.showPage`.
+    func onBlocked(_ block: ProsopoBlock) {
+        guard blockHandling == .showPage else { return }
+        presentBlockPage(for: block, ignoreQuiet: false)
+    }
+
+    /// Opens the site's block page for `block` full screen over the app, unless
+    /// one is already open. For an app on `.manual` that decides for itself
+    /// when to show it.
+    public func showBlockedPage(_ block: ProsopoBlock) {
+        presentBlockPage(for: block, ignoreQuiet: true)
+    }
+
+    private func presentBlockPage(for block: ProsopoBlock, ignoreQuiet: Bool) {
+        guard let pageURL = serverURL.flatMap({ block.pageURL(serverURL: $0) }) else {
+            ProsopoLogger.warning("Cannot show the block page before configure()")
+            return
+        }
+        let gate = blockPageGate
+        guard gate.tryOpen(
+            quietPeriod: blockPageQuietPeriod,
+            retryAfter: block.retryAfterSeconds.map(TimeInterval.init),
+            ignoreQuiet: ignoreQuiet
+        ) else {
+            return
+        }
+        #if canImport(UIKit) && canImport(WebKit)
+        Task { @MainActor in
+            if !BlockPageViewController.present(pageURL: pageURL, gate: gate) {
+                ProsopoLogger.warning("No foreground window to show the block page over")
+            }
+        }
+        #endif
     }
 
     /// Store a challenge piggybacked on a response (from either transport).

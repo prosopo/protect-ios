@@ -17,8 +17,9 @@ import Foundation
 /// device with no session, and Protect had no way to join them. Measured on the
 /// live integration: no attested iOS request carried a cookie at all.
 ///
-/// Android avoids this because the SDK owns the session and pushes it into the
-/// WebView. Here the direction is the other way round, WebView to native.
+/// Android does the same: the session goes from the WebView to native. It used
+/// to push the SDK's own session into the WebView instead, which made every
+/// request the page sent look like a stolen cookie (Protect#1995).
 ///
 /// # What it holds
 ///

@@ -10,8 +10,8 @@ import WebKit
 ///
 /// ## What "the same as Android" means here
 ///
-/// On Android the wrapper shares a static `prosopo_session` cookie between the
-/// WebView and native HTTP clients. iOS has no such cookie: native requests are
+/// On both platforms the session is the one protect.js sets in the WebView, and
+/// signed native requests carry it. Native requests here are
 /// protected by per-request App Attest assertion headers injected via
 /// `ProsopoURLProtocol`. `WKWebView`, however, does **not** use `URLSession`, so
 /// that protocol never sees WebView traffic. The equivalent behaviour is achieved

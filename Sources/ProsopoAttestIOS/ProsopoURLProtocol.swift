@@ -27,6 +27,10 @@ import Foundation
 /// - Requests to the Protect server itself
 /// - Requests when the device is not yet attested (fail-open)
 ///
+/// A blocked response (``ProsopoBlock/from(_:)``) is returned to the app as it
+/// is; with ``ProsopoBlockHandling/showPage`` the SDK also opens the site's
+/// block page.
+///
 /// Failing open is not the end of the story, because the edge default-denies an
 /// unsigned cookie-less JSON request. When that happens the response is a
 /// deferral rather than a refusal, and this protocol answers it the way
@@ -134,6 +138,9 @@ public final class ProsopoURLProtocol: URLProtocol {
                 if let httpResponse = response as? HTTPURLResponse,
                    let nextChallenge = httpResponse.value(forHTTPHeaderField: ProsopoAttestIOS.nextChallengeHeader) {
                     ProsopoAttestIOS.shared.storeNextChallenge(nextChallenge)
+                }
+                if let block = ProsopoBlock.from(response) {
+                    ProsopoAttestIOS.shared.onBlocked(block)
                 }
 
                 self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
