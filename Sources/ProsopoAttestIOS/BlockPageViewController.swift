@@ -11,10 +11,12 @@ import WebKit
 @MainActor
 final class BlockPageViewController: UIViewController {
     private let pageURL: URL
+    private let sessionCookie: HTTPCookie?
     private let gate: BlockPageGate
 
-    init(pageURL: URL, gate: BlockPageGate) {
+    init(pageURL: URL, sessionCookie: HTTPCookie?, gate: BlockPageGate) {
         self.pageURL = pageURL
+        self.sessionCookie = sessionCookie
         self.gate = gate
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
@@ -34,7 +36,8 @@ final class BlockPageViewController: UIViewController {
         view.backgroundColor = .white
 
         // Non-persistent, so the page's cookies never reach the store the app's
-        // own WebViews and the session observer use.
+        // own WebViews and the session observer use. The WebView session is
+        // copied in so the support form sends it, as it does on Android.
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         let page = WKWebView(frame: .zero, configuration: configuration)
@@ -60,14 +63,24 @@ final class BlockPageViewController: UIViewController {
             close.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor, constant: -8),
         ])
 
-        page.load(URLRequest(url: pageURL))
+        let request = URLRequest(url: pageURL)
+        guard let cookie = sessionCookie else {
+            page.load(request)
+            return
+        }
+        configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { [weak page] in
+            page?.load(request)
+        }
     }
 
     /// Shows `pageURL` over whatever the app is showing, or returns false when
     /// there is nothing to show it over (no active foreground window).
-    static func present(pageURL: URL, gate: BlockPageGate) -> Bool {
+    static func present(pageURL: URL, sessionCookie: HTTPCookie?, gate: BlockPageGate) -> Bool {
         guard let presenter = topViewController() else { return false }
-        presenter.present(BlockPageViewController(pageURL: pageURL, gate: gate), animated: true)
+        presenter.present(
+            BlockPageViewController(pageURL: pageURL, sessionCookie: sessionCookie, gate: gate),
+            animated: true
+        )
         gate.opened()
         return true
     }
