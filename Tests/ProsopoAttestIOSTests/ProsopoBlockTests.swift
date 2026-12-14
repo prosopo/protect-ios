@@ -201,3 +201,48 @@ final class BlockPageGateTests: XCTestCase {
         XCTAssertTrue(gate.tryOpen(quietPeriod: 0))
     }
 }
+
+#if canImport(UIKit) && canImport(WebKit)
+import UIKit
+import WebKit
+
+@MainActor
+final class BlockPageAppearanceTests: XCTestCase {
+    private func loadedPage(style: UIUserInterfaceStyle) -> BlockPageViewController {
+        let page = BlockPageViewController(
+            pageURL: URL(string: "https://protect.example/api/protect/blocked")!,
+            gate: BlockPageGate()
+        )
+        page.overrideUserInterfaceStyle = style
+        page.loadViewIfNeeded()
+        return page
+    }
+
+    private func resolvedBackground(_ page: BlockPageViewController) -> UIColor? {
+        page.view.backgroundColor?.resolvedColor(with: page.traitCollection)
+    }
+
+    func testFollowsTheAppsDarkAppearance() {
+        let page = loadedPage(style: .dark)
+        XCTAssertEqual(
+            resolvedBackground(page),
+            UIColor.systemBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
+        )
+    }
+
+    func testFollowsTheAppsLightAppearance() {
+        let page = loadedPage(style: .light)
+        XCTAssertEqual(
+            resolvedBackground(page),
+            UIColor.systemBackground.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+        )
+    }
+
+    func testTheWebViewDoesNotPaintItsOwnBackground() {
+        let page = loadedPage(style: .dark)
+        let webView = page.view.subviews.compactMap { $0 as? WKWebView }.first
+        XCTAssertNotNil(webView)
+        XCTAssertEqual(webView?.isOpaque, false)
+    }
+}
+#endif

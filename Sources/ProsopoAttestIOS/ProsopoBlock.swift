@@ -11,7 +11,9 @@ public enum ProsopoBlockHandling: Sendable {
 
     /// The SDK also opens the site's branded block page, with its support form,
     /// full screen over the app with a close button. The blocked response still
-    /// reaches the app.
+    /// reaches the app. The page is light or dark to match the app's appearance
+    /// (`overrideUserInterfaceStyle` included); its colours and fonts come from
+    /// the site's branding.
     case showPage
 }
 

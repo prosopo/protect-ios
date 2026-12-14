@@ -27,7 +27,7 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
 
     /// Version of this SDK build. Bumped per shipped zip; surfaced in the
     /// configure log line so a customer's logs identify which build is running.
-    public static let sdkVersion = "0.3.0"
+    public static let sdkVersion = "1.0.0"
 
     // MARK: - Internal state
 

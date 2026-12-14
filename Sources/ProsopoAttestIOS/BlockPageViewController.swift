@@ -33,7 +33,10 @@ final class BlockPageViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .white
+        // Dynamic colours, and the page reads the same light or dark mode through
+        // `prefers-color-scheme`: both follow the app's appearance, which a
+        // presented controller inherits.
+        view.backgroundColor = .systemBackground
 
         // Non-persistent, so the page's cookies never reach the store the app's
         // own WebViews and the session observer use. The WebView session is
@@ -44,6 +47,9 @@ final class BlockPageViewController: UIViewController {
         page.navigationDelegate = self
         page.uiDelegate = self
         page.translatesAutoresizingMaskIntoConstraints = false
+        // Clear until the page paints, so dark mode does not flash white first.
+        page.isOpaque = false
+        page.backgroundColor = .clear
         view.addSubview(page)
 
         let close = UIButton(type: .close, primaryAction: UIAction { [weak self] _ in
