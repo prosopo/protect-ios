@@ -119,10 +119,10 @@ final class SupportRequestTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let source = try String(
-            contentsOf: repoRoot.appendingPathComponent("crates/bumblebee/src/http/routes/support.rs"),
-            encoding: .utf8
-        )
+        let supportRoute = repoRoot.appendingPathComponent("crates/bumblebee/src/http/routes/support.rs")
+        // The public protect-ios mirror ships the SDK without the server source.
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: supportRoute.path), "server source not present")
+        let source = try String(contentsOf: supportRoute, encoding: .utf8)
         let start = try XCTUnwrap(source.range(of: "const PROBLEM_KINDS: &[&str] = &["))
         let end = try XCTUnwrap(source.range(of: "];", range: start.upperBound..<source.endIndex))
         let list = source[start.upperBound..<end.lowerBound]
