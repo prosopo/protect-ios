@@ -82,6 +82,20 @@ final class NetworkClient: @unchecked Sendable {
         return try await post(url: url, body: request)
     }
 
+    /// Send a support request, answering with the HTTP status.
+    func submitSupportRequest(_ body: SupportRequestBody, sessionCookie: HTTPCookie?) async throws -> Int {
+        let request = try body.urlRequest(
+            serverURL: serverURL,
+            siteKey: siteKey,
+            sessionCookie: sessionCookie
+        )
+        let (_, response) = try await internalSession.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw ProsopoError.networkError("Invalid response")
+        }
+        return httpResponse.statusCode
+    }
+
     // MARK: - HTTP Helpers
 
     private func post<T: Encodable, R: Decodable>(url: URL, body: T) async throws -> R {

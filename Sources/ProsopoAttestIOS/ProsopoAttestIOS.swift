@@ -27,7 +27,7 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
 
     /// Version of this SDK build. Bumped per shipped zip; surfaced in the
     /// configure log line so a customer's logs identify which build is running.
-    public static let sdkVersion = "0.2.0"
+    public static let sdkVersion = "0.3.0"
 
     // MARK: - Internal state
 
@@ -469,6 +469,51 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
         presentBlockPage(for: block, ignoreQuiet: true)
     }
 
+    /// Sends a support request to Protect, the same one the support form on the
+    /// site's block page sends. For an app that shows its own screen when a
+    /// request is blocked instead of ``showBlockedPage(_:)``, so a person who
+    /// was wrongly blocked can still tell the site.
+    ///
+    /// Pass the `block` the person hit so the request can be matched to it. At
+    /// least one of a request id on `block`, `email` or `description` is
+    /// needed; with none of them nothing is sent and the result is
+    /// `.nothingToSend`.
+    ///
+    /// It carries the session protect.js set in the app's WebView, when there
+    /// is one, and no cookie otherwise.
+    public func submitSupportRequest(
+        block: ProsopoBlock?,
+        email: String? = nil,
+        problem: ProsopoSupportProblem? = nil,
+        description: String? = nil
+    ) async -> ProsopoSupportResult {
+        guard let client = networkClient, let serverURL = serverURL else {
+            ProsopoLogger.warning("Cannot send a support request before configure()")
+            return .failed
+        }
+        guard let body = SupportRequestBody(
+            block: block,
+            email: email,
+            problem: problem,
+            description: description
+        ) else {
+            ProsopoLogger.warning("Support request has no request id, email or description; not sent")
+            return .nothingToSend
+        }
+        let cookie = webviewSessionCookie(for: serverURL.appendingPathComponent(SupportRequestBody.path))
+        do {
+            let status = try await client.submitSupportRequest(body, sessionCookie: cookie)
+            let result = ProsopoSupportResult.from(status: status)
+            if result != .sent {
+                ProsopoLogger.warning("Support request not sent: HTTP \(status)")
+            }
+            return result
+        } catch {
+            ProsopoLogger.warning("Support request failed: \(error.localizedDescription)")
+            return .failed
+        }
+    }
+
     private func presentBlockPage(for block: ProsopoBlock, ignoreQuiet: Bool) {
         guard let pageURL = serverURL.flatMap({ block.pageURL(serverURL: $0) }) else {
             ProsopoLogger.warning("Cannot show the block page before configure()")
@@ -483,8 +528,9 @@ public final class ProsopoAttestIOS: @unchecked Sendable {
             return
         }
         #if canImport(UIKit) && canImport(WebKit)
+        let sessionCookie = webviewSessionCookie(for: pageURL)
         Task { @MainActor in
-            if !BlockPageViewController.present(pageURL: pageURL, gate: gate) {
+            if !BlockPageViewController.present(pageURL: pageURL, sessionCookie: sessionCookie, gate: gate) {
                 ProsopoLogger.warning("No foreground window to show the block page over")
             }
         }
